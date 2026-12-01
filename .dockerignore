@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!requirements.lock
+!requirements-dev.lock
+!app/
+!app/*.py
+!tests/
+!tests/*.py

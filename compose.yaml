@@ -1,0 +1,63 @@
+x-hardening: &hardening
+  image: linkguard-candidate:v1.0.0-rc4
+  platform: linux/amd64
+  pull_policy: never
+  user: "10001:10001"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpus: 0.5
+  mem_limit: 256m
+  pids_limit: 64
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  backend:
+    <<: *hardening
+    build:
+      context: .
+      target: candidate
+    network_mode: none
+    environment:
+      LINKGUARD_MODE: local
+      LINKGUARD_OFFLINE: "true"
+      LINKGUARD_BIND: 127.0.0.1
+      LINKGUARD_PORT: "${LINKGUARD_HOST_PORT:-18787}"
+    volumes:
+      - backend_socket:/run/linkguard
+
+  edge:
+    <<: *hardening
+    command: ["python", "-m", "app.edge"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      LINKGUARD_EDGE_TRANSPORT: local
+      LINKGUARD_PORT: "${LINKGUARD_HOST_PORT:-18787}"
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.healthcheck", "--edge"]
+      interval: 5s
+      timeout: 3s
+      start_period: 2s
+      retries: 5
+    ports:
+      - "127.0.0.1:${LINKGUARD_HOST_PORT:-18787}:8080"
+    volumes:
+      - backend_socket:/run/linkguard:ro
+    networks: [edge_private]
+
+networks:
+  edge_private:
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+
+volumes:
+  backend_socket: {}

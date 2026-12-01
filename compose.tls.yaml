@@ -1,0 +1,17 @@
+services:
+  edge:
+    environment:
+      LINKGUARD_EDGE_TRANSPORT: native-tls
+    volumes:
+      - type: bind
+        source: "${LINKGUARD_TLS_CERT_FILE:?Set a readable TLS certificate path}"
+        target: /run/linkguard-tls/cert.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${LINKGUARD_TLS_KEY_FILE:?Set a readable TLS private-key path}"
+        target: /run/linkguard-tls/key.pem
+        read_only: true
+        bind:
+          create_host_path: false

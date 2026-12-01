@@ -1,0 +1,13 @@
+services:
+  backend:
+    environment:
+      LINKGUARD_MODE: shared
+      LINKGUARD_SHARED_ORIGIN: "${LINKGUARD_SHARED_ORIGIN:?Set a canonical HTTPS origin}"
+      LINKGUARD_TRUSTED_PROXY: 127.0.0.1
+      LINKGUARD_ANALYSIS_TOKEN: "${LINKGUARD_ANALYSIS_TOKEN:?Set the analysis bearer token}"
+      LINKGUARD_EXTERNAL_TOKEN: "${LINKGUARD_EXTERNAL_TOKEN:-}"
+  edge:
+    environment:
+      LINKGUARD_EDGE_TRANSPORT: trusted-terminator
+      LINKGUARD_TRUST_LOCAL_TERMINATOR: "${LINKGUARD_TRUST_LOCAL_TERMINATOR:-}"
+      LINKGUARD_SHARED_ORIGIN: "${LINKGUARD_SHARED_ORIGIN:?Set a canonical HTTPS origin}"

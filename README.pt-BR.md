@@ -29,3 +29,7 @@ Use a análise como apoio à revisão. Confirme solicitações sensíveis por um
 O aplicativo usa o modo offline por padrão, inclusive quando LINKGUARD_OFFLINE está ausente. Os perfis local e compartilhado distribuídos impõem esse modo. A interface desabilita operações de rede e a API também as mantém inativas quando solicitadas diretamente. Há código opt-in de inspeção e reputação para implantação futura com egress seletivo verificado. O laboratório Docker Desktop não validou esse perfil online.
 
 A análise passiva distingue esquema HTTPS declarado de TLS verificado por inspeção HEAD autorizada. A cópia sanitizada inclui veredicto, cobertura e sinais agregados sem URLs, hostnames ou credenciais. Atualizar as dependências Python exige regeneração controlada dos locks. O Dependabot apenas propõe atualizações Docker.
+
+
+## Correção de intenção do produto — 15/12/2026
+O proprietário confirma que resolução segura online de destinos de links encurtados e consultas de reputação são requisitos essenciais. Heurísticas offline são complementares ou modo degradado. O padrão offline do RC4 é restrição temporária de segurança, não comportamento final pretendido. A função online permanece incompleta até homologação de segurança própria; este registro não habilita rede. Consulte o [registro do projeto](docs/governance/PROJECT-RECORD.md).

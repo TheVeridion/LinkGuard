@@ -1,10 +1,45 @@
 """Present the unchanged stage-1 tests as valid local ASGI clients."""
 
+import shutil
+
 import pytest
 
 
+
+
 @pytest.fixture(autouse=True)
-def stage_one_local_transport(request, monkeypatch):
+def isolate_provider_cooldowns():
+    from app import providers
+
+    providers.PROVIDER_COOLDOWN.clear()
+    yield
+    providers.PROVIDER_COOLDOWN.clear()
+
+
+@pytest.fixture(scope="session")
+def openssl_path():
+    executable = shutil.which("openssl")
+    if executable is None:
+        pytest.fail("OpenSSL é obrigatório para os testes de identidade TLS com certificados efêmeros.")
+    return executable
+
+
+@pytest.fixture(autouse=True)
+def legacy_mocked_egress(request, monkeypatch):
+    # The original online ASGI tests use controlled network doubles.
+    if request.node.path.name not in {"test_stage1.py", "test_stage2.py", "test_stage4.py"}:
+        return
+    from app import main
+
+    async def lab_policy():
+        return True
+
+    monkeypatch.setattr(main, "host_egress_available", lab_policy)
+    monkeypatch.setattr(main, "ONLINE_RELEASE_APPROVED", True)
+
+
+@pytest.fixture(autouse=True)
+def stage_one_local_transport(request, monkeypatch, legacy_mocked_egress):
     if request.node.path.name != "test_stage1.py":
         return
 

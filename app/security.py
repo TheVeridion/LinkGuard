@@ -30,10 +30,11 @@ LIMITS = {
     "auth": ((20, 60),),
     "api": ((30, 60),),
     "active": ((10, 60), (60, 3600)),
+    "active_egress": ((60, 60), (360, 3600)),
+    "vt_total": ((4, 60), (500, 86400)),
+    "rdap_lookup": ((6, 60), (60, 3600)),
     "vt_lookup": ((10, 60), (60, 3600)),
     "urlscan_lookup": ((10, 60), (60, 3600)),
-    "vt_submit": ((2, 60), (10, 86400)),
-    "urlscan_submit": ((2, 60), (10, 86400)),
 }
 ERRORS = {
     "invalid_host": (400, "Host não autorizado."),
@@ -81,6 +82,7 @@ class Settings:
     analysis_token: str = field(default="", repr=False)
     external_token: str = field(default="", repr=False)
     offline: bool = True
+    connection_ip_versions: frozenset[int] = frozenset({4, 6})
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None):
@@ -96,11 +98,15 @@ class Settings:
         if raw_offline not in {"true", "false"}:
             raise ConfigError("LINKGUARD_OFFLINE deve ser true ou false.")
         offline = raw_offline == "true"
+        families = {"ipv4": frozenset({4}), "ipv6": frozenset({6}), "dual": frozenset({4, 6})}
+        versions = families.get(env.get("LINKGUARD_CONNECTION_IP_FAMILIES", "dual"))
+        if versions is None:
+            raise ConfigError("LINKGUARD_CONNECTION_IP_FAMILIES deve ser ipv4, ipv6 ou dual.")
         if mode == "local":
             bind = env.get("LINKGUARD_BIND", "127.0.0.1")
             if bind not in LOCAL_BINDS or any(env.get(name) for name in SHARED_FIELDS):
                 raise ConfigError("O modo local exige bind em loopback e configuração apenas local.")
-            return cls(mode, bind, port, offline=offline)
+            return cls(mode, bind, port, offline=offline, connection_ip_versions=versions)
 
         bind = env.get("LINKGUARD_BIND", "")
         if bind not in SHARED_BINDS:
@@ -124,7 +130,7 @@ class Settings:
             raise ConfigError("LINKGUARD_ANALYSIS_TOKEN ausente ou inválido.")
         if external and (not TOKEN_SYNTAX.fullmatch(external) or secrets.compare_digest(analysis, external)):
             raise ConfigError("LINKGUARD_EXTERNAL_TOKEN inválido ou igual ao de análise.")
-        return cls(mode, bind, port, origin, peer, analysis, external, offline=offline)
+        return cls(mode, bind, port, origin, peer, analysis, external, offline=offline, connection_ip_versions=versions)
 
     def expected_origin(self, host: str) -> str | None:
         if self.mode == "shared":

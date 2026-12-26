@@ -1,5 +1,7 @@
 # Architecture and threat model
 
+## Offline Compose profile
+
 The host publishes only the edge on IPv4 loopback. Its internal HTTP listener accepts the three application routes and relays them through the dedicated backend Unix socket. The engine gives the backend a separate network namespace with only loopback and no published ports. The socket directory is owned by UID/GID 10001 with mode 0770. The edge mount is read-only, and the volume must remain exclusive to these two services.
 
     Browser or approved TLS terminator -> host loopback -> edge -> Unix socket -> network-disabled backend
@@ -14,7 +16,9 @@ The normal TCP launcher retains the stage 2 peer checks. The container socket la
 | Exhaustion | Edge limits headers/body, restricts concurrency and total time. Backend keeps admission, DNS, response size and provider quotas. | Connection limits are per process and do not replace controls on a host or external proxy. |
 | Sensitive data exposure | Minimum headers, response metadata and log events. Secrets stay out of the image. | An approved TLS terminator can see requests. Its configuration and logs require separate review. |
 
-The Compose profiles deliberately keep the backend offline. Passive review works. An opt-in active or provider operation may be blocked or unavailable. Erasing the network boundary to restore that operation is outside this design. A future egress design must prove non-public destinations cannot be contacted and preserve the existing TLS and pinning contracts.
+## Private RC5 gateway
+
+The default Compose backend has no network. In the [private gateway](gateway.pt-BR.md), an HTTPS authority issues one-use mandates. Separate navigation and history workers use IPv4 filters in their namespaces and at the perimeter. The offline backend communicates through Unix sockets.
 
 ## Pre-release hardening
 

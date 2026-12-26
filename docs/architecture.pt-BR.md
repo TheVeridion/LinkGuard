@@ -1,5 +1,7 @@
 # Arquitetura e modelo de ameaças
 
+## Perfil offline do Compose
+
 O host publica apenas a borda no loopback IPv4. Ela aceita as três rotas da aplicação e as encaminha ao socket Unix do backend. O Docker dá ao backend um namespace separado, com apenas loopback, sem portas publicadas. O diretório do socket pertence ao UID/GID 10001 e tem modo 0770. A borda monta o volume somente para leitura. O volume é exclusivo dos dois serviços.
 
     Navegador ou terminador TLS aprovado -> loopback do host -> borda -> socket Unix -> backend sem rede
@@ -14,7 +16,9 @@ O launcher TCP mantém as verificações da etapa 2. O launcher do container rec
 | Exaustão | Limites de cabeçalhos, corpo, conexões e prazo na borda. Limites e quotas da aplicação por processo. |
 | Exposição de dados | Cabeçalhos, resultados e logs mínimos. Terminadores autorizados podem ver a requisição. Sua configuração e persistência requerem revisão. |
 
-Os perfis Compose deixam o backend sem rede de propósito. A análise passiva funciona e operações externas ficam bloqueadas ou indisponíveis. Um desenho de egress futuro deve testar a proibição de destinos não públicos e preservar os contratos TLS e de pinning.
+## Gateway privado da RC5
+
+O Compose padrão mantém o backend sem rede. No [gateway privado](gateway.pt-BR.md), uma autoridade HTTPS emite mandatos de uso único. Serviços distintos fazem navegação e histórico sob filtros IPv4 no namespace de cada serviço e no perímetro. O backend se comunica por sockets Unix e continua sem rede.
 
 ## Controles pré-release
 

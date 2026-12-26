@@ -2,7 +2,7 @@
 
 ## Installation, updates and shutdown
 
-Run the commands in the [README](../README.md) from the candidate directory with Docker Engine 28 or newer, Compose and Buildx on Linux/amd64. The Dockerfile pins the official Python/Debian base by the platform-specific manifest digest. The runtime and test locks name exact PyPI versions and wheel hashes. The build applies an exact Debian zstd security update verified against its SHA-256. pip is hash-locked for build and tests and is removed, together with ensurepip, from the final container filesystem. Keep both lock files and review dependency and base changes before rebuilding.
+Run the commands in the [README](../README.md) from the candidate directory with Docker Engine 28 or newer, Compose and Buildx on Linux/amd64. The Dockerfile pins the official Python/Debian base by the platform-specific manifest digest. The runtime and test locks name exact PyPI versions and wheel hashes. The build verifies glibc, OpenSSL, zstd and passwd against the expected versions in the pinned base. It removes pip and ensurepip from the final application and test stages after installation. Review the digest, package checks and both lock files together when updating.
 
 For a clean verification use the Compose build with --no-cache, then run Compose up with --no-build and --wait. All Docker builds start from this recipe. Build timestamps and attestations may change image IDs even when inputs are pinned. Use a new, reviewed tag for an update. Rebuild, rerun the offline suite, check health and then replace a candidate deployment through its own project name. To stop without removing the project, use Compose stop. To remove it, use Compose down --volumes with the same project name, files and explicit environment file. Do not run cleanup against a different deployment.
 
@@ -30,4 +30,15 @@ This profile expects the trusted proxy to connect to the IPv4 loopback publicati
 
 ## Selective egress gate
 
-An unset LINKGUARD_OFFLINE defaults to true. Enabling network operations in the application requires the explicit value LINKGUARD_OFFLINE=false and the existing operation permissions. Both packaged Compose profiles enforce offline mode. This source candidate has no verified online Compose profile. Keep the backend network disabled. On Docker Desktop, joining the backend to an ordinary bridge or assuming Windows host firewall rules govern Linux container traffic would remove the boundary. The smallest separately verifiable option is an isolated native Linux Docker backend with an existing managed IPv4/IPv6 egress policy, an approved DNS path and test evidence for blocking non-public and metadata destinations. Preserve the Unix ingress and IP pinning. No firewall or proxy was installed as part of this candidate.
+An unset LINKGUARD_OFFLINE defaults to true. For online operation use the [private gateway](gateway.pt-BR.md). The legacy profile remains blocked even with LINKGUARD_OFFLINE=false. The default and shared Compose profiles keep the backend offline. The test suite uses an in-process egress double and simulated providers.
+
+## Legacy compose.online.yaml laboratory
+
+The online overlay uses two dedicated Linux bridges, with the Unix socket retained between services. See the [operator runbook and acceptance matrix in Portuguese](rc5-egress.pt-BR.md) for installation, proof, revocation and rollback. The host operator installs default-deny before the services attach. The administrative issuer checks live nftables rules and leases on the host and in both container network namespaces before responding to the application's nonce. No provider credentials are required for the isolation tests.
+
+This legacy overlay still awaits validation. The WSL2 packet tests exercised the inet family and recorded a missing bridge family. Native Engine forwarding, Docker NAT, remote ingress and authenticated provider operations remain acceptance tests.
+
+| Snapshot | Source | SHA-256 |
+|---|---|---|
+| Public Suffix List, 2026-12-01 | [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) | dc6d52a97cb663101062f9448d2180900a6c328c20d2c27407626d59e67488a3 |
+| RDAP DNS bootstrap, 2026-11-20 UTC | [IANA](https://data.iana.org/rdap/dns.json) | 85c09e5c0ddeb09fe657aefc122d48ddb66ca20dc30ea7f6035d4dee849bd49d |

@@ -1,8 +1,14 @@
 # LinkGuard
 
-O LinkGuard analisa o risco de URLs por heurísticas locais, com foco em privacidade. A **v1.0.0 RC4** é a referência de segurança, com implantação offline validada em laboratório. TheVeridion mantém o projeto sob a [licença MIT](LICENSE). A publicação pública exige aprovação específica.
+O LinkGuard avalia URLs com foco em privacidade e processamento local. Combina heurísticas passivas com inspeção HTTPS opcional do destino, consultas históricas de reputação e cadastro RDAP. Não executa scripts de páginas nem garante que uma URL seja segura.
 
-[English](README.md) · [Deployment](docs/deployment.pt-BR.md) · [Arquitetura e ameaças](docs/architecture.pt-BR.md) · [Privacidade](docs/privacy.pt-BR.md) · [Licenciamento](docs/licensing.pt-BR.md) · [Política de segurança](SECURITY.md) · [Registro do projeto](docs/governance/PROJECT-RECORD.md) · [Validação](docs/governance/VALIDATION.md)
+**v1.0.0 RC5 — candidata a lançamento.** O perfil padrão é offline. Para consultas online, use o [gateway autenticado privado](docs/gateway.pt-BR.md) em uma implantação IPv4 validada de instância única. O overlay online legado não é indicado para operação.
+
+**Limites da candidata.** A [homologação](docs/validation.md) registra 15 CVEs Debian de gravidade alta sem correção indicada na varredura de 22/12/2026. Faltam o teste em iPhone físico e as consultas reais aos provedores nesta versão. Mantenha o serviço privado.
+
+[English](README.md) · [Implantação](docs/deployment.pt-BR.md) · [Arquitetura e ameaças](docs/architecture.pt-BR.md) · [Privacidade](docs/privacy.pt-BR.md) · [Licenciamento](docs/licensing.pt-BR.md) · [Política de segurança](SECURITY.md) · [Homologação](docs/validation.md)
+
+Mantido por TheVeridion sob a [licença MIT](LICENSE). Os dados de terceiros têm termos próprios.
 
 ## Executar o perfil local
 
@@ -17,19 +23,15 @@ Confira o estado com docker compose --env-file .env.example ps. Encerre e remova
 
 ## Executar a imagem de testes
 
-    docker build --platform linux/amd64 --target tests -t linkguard-tests:v1.0.0 .
-    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=64m linkguard-tests:v1.0.0
+    docker build --platform linux/amd64 --target tests -t linkguard-tests:v1.0.0-rc5 .
+    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=64m linkguard-tests:v1.0.0-rc5
 
-O build busca a base oficial fixada, o pacote de segurança Debian fixado por versão e SHA-256 e os artefatos do PyPI. O runtime final exclui pytest, pip e ensurepip. Os locks se destinam ao CPython 3.13 em Debian 13 Linux/amd64.
+O build usa a base oficial fixada por digest e os artefatos do PyPI com hashes verificados. O build confere as versões dos pacotes Debian na base. O runtime final exclui pytest, pip e ensurepip. Os locks se destinam ao CPython 3.13 em Debian 13 Linux/amd64.
 
 Use a análise como apoio à revisão. Confirme solicitações sensíveis por um canal que você já conhece.
 
 ## Limites da candidata
 
-O aplicativo usa o modo offline por padrão, inclusive quando LINKGUARD_OFFLINE está ausente. Os perfis local e compartilhado distribuídos impõem esse modo. A interface desabilita operações de rede e a API também as mantém inativas quando solicitadas diretamente. Há código opt-in de inspeção e reputação para implantação futura com egress seletivo verificado. O laboratório Docker Desktop não validou esse perfil online.
+O aplicativo usa o modo offline por padrão, inclusive quando LINKGUARD_OFFLINE está ausente. Para investigar links online, use o [gateway privado da RC5](docs/gateway.pt-BR.md) com HTTPS, autenticação, consentimento por operação e filtros de rede. O overlay legado continua bloqueado. A suíte Python usa fixtures; execute as regressões de navegador com `node --test tests/browser/*.cjs`. O ensaio separado verifica integrações reais. Submissões a provedores ficam desabilitadas até a verificação de autorização e privacidade.
 
 A análise passiva distingue esquema HTTPS declarado de TLS verificado por inspeção HEAD autorizada. A cópia sanitizada inclui veredicto, cobertura e sinais agregados sem URLs, hostnames ou credenciais. Atualizar as dependências Python exige regeneração controlada dos locks. O Dependabot apenas propõe atualizações Docker.
-
-
-## Correção de intenção do produto — 15/12/2026
-O proprietário confirma que resolução segura online de destinos de links encurtados e consultas de reputação são requisitos essenciais. Heurísticas offline são complementares ou modo degradado. O padrão offline do RC4 é restrição temporária de segurança, não comportamento final pretendido. A função online permanece incompleta até homologação de segurança própria; este registro não habilita rede. Consulte o [registro do projeto](docs/governance/PROJECT-RECORD.md).

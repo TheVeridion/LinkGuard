@@ -111,8 +111,24 @@ def test_provider_requires_recent_negative_evidence(monkeypatch, provider, date,
             await result.aclose()
 
     monkeypatch.setattr(providers, "public_response", response)
-    lookup = getattr(providers, f"lookup_{provider}")
-    result = asyncio.run(lookup(origin, "synthetic"))
+    monkeypatch.setattr(providers, "provider_key", lambda name: "synthetic")
+
+    async def approved(_):
+        return []
+
+    async def allowed():
+        return True
+
+    monkeypatch.setattr(providers, "resolve_public", approved)
+
+    async def analyze():
+        app = main.create_app(Settings.from_env({"LINKGUARD_OFFLINE": "false"}), egress_check=allowed)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="http://127.0.0.1:8787") as client:
+            return await client.post("/api/analyze", json={"url": origin, f"lookup_{provider}": True})
+
+    reply = asyncio.run(analyze()).json()
+    result = reply["coverage"][provider]["lookup"]
     assert not replies
     assert result["freshness"] == freshness
     assert ("analyzed_at" in result) is (freshness != "unknown")
@@ -121,6 +137,4 @@ def test_provider_requires_recent_negative_evidence(monkeypatch, provider, date,
     else:
         assert result["score"] == score
     assert result["status"] == status
-    coverage = main.requested_coverage(main.AnalyzeRequest(url=origin))
-    coverage[provider]["lookup"] = result
-    assert main.verdict(0, coverage)["level"] == verdict
+    assert reply["verdict"]["level"] == verdict

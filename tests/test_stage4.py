@@ -39,7 +39,7 @@ def test_ind02_intermediate_risk_survives_benign_final_and_reports_once(monkeypa
     intermediate = "https://nubank-alert.example.org/login"
     final = "https://site.example.org/end"
 
-    async def redirects(url):
+    async def redirects(url, **_):
         assert url == initial
         return final, [
             network.Hop(initial, 302, intermediate),
@@ -54,6 +54,7 @@ def test_ind02_intermediate_risk_survives_benign_final_and_reports_once(monkeypa
 
     monkeypatch.setattr(main, "resolve_redirects", redirects)
     monkeypatch.setattr(main, "analyze_provider", reputation)
+    monkeypatch.setenv("VT_API_KEY", "synthetic")
     config = Settings.from_env({"LINKGUARD_OFFLINE": "false"})
     result = call({"url": initial, "inspect_active": True, "lookup_virustotal": True}, config).json()
     assert result["verdict"]["level"] == "CAUTELA"
@@ -103,10 +104,11 @@ def test_ind03_reputation_needs_matching_object_identity(monkeypatch, reported, 
 def test_ind04_percent_decoding_is_for_heuristics_only():
     raw = "https://site.example.org/%6Cogin"
     response = call({"url": raw}).json()
-    assert any("login" in item["message"] for item in response["signals"])
+    assert response["heuristics"]["score"] == 4
+    assert response["signals"][0]["origins"] == ["https://site.example.org/"]
     assert "%6Cogin" in network.normalize_url(raw)
     doubled = call({"url": "https://site.example.org/%256Cogin"}).json()
-    assert not any("login" in item["message"] for item in doubled["signals"])
+    assert doubled["heuristics"]["score"] == 0
 
 
 def test_ind05_edge_cancels_upstream_on_client_disconnect(monkeypatch):
@@ -238,6 +240,8 @@ def test_provider_lookup_tasks_are_independent(monkeypatch):
         coverage["lookup"] = providers.state("no_data")
 
     monkeypatch.setattr(main, "analyze_provider", independent)
+    monkeypatch.setenv("VT_API_KEY", "synthetic")
+    monkeypatch.setenv("URLSCAN_API_KEY", "synthetic")
     monkeypatch.setattr(main, "ANALYSIS_TIMEOUT", 1)
     config = Settings.from_env({"LINKGUARD_OFFLINE": "false"})
     response = call({"url":"https://site.example.org/","lookup_virustotal":True,"lookup_urlscan":True}, config)

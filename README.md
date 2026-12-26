@@ -1,8 +1,14 @@
 # LinkGuard
 
-LinkGuard is a privacy-focused tool for URL risk analysis using local heuristics. **v1.0.0 RC4** is the security baseline, with offline deployment validated in a laboratory. TheVeridion maintains the project under the [MIT license](LICENSE). Public release requires separate approval.
+LinkGuard is a local-first, privacy-focused tool for URL risk review. It combines passive heuristics with optional HTTPS destination inspection, historical reputation lookups and RDAP domain registration data. It does not execute page scripts or guarantee that a URL is safe.
 
-[Leia em português](README.pt-BR.md) · [Deployment](docs/deployment.md) · [Architecture and threat model](docs/architecture.md) · [Privacy](docs/privacy.md) · [Licensing](docs/licensing.md) · [Security policy](SECURITY.md) · [Project record](docs/governance/PROJECT-RECORD.md) · [Validation](docs/governance/VALIDATION.md)
+**v1.0.0 RC5 — release candidate.** The default profile is offline. For online checks, use the [authenticated private gateway](docs/gateway.pt-BR.md) in a single-instance, validated IPv4 deployment. The legacy online overlay is not supported for operational use.
+
+**Release limits.** The [validation report](docs/validation.md) lists 15 high-severity Debian CVEs with no fix reported by the scan on 2026-12-22. Physical iPhone checks and live provider lookups are pending on this build. Keep the service private.
+
+[Português](README.pt-BR.md) · [Deployment](docs/deployment.md) · [Architecture and threat model](docs/architecture.md) · [Privacy](docs/privacy.md) · [Licensing](docs/licensing.md) · [Security policy](SECURITY.md) · [Validation](docs/validation.md)
+
+Maintained by TheVeridion under the [MIT license](LICENSE). Bundled third-party data has separate terms.
 
 ## Run the local profile
 
@@ -17,19 +23,15 @@ Inspect status with docker compose --env-file .env.example ps. Stop and remove t
 
 ## Run the test image
 
-    docker build --platform linux/amd64 --target tests -t linkguard-tests:v1.0.0 .
-    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=64m linkguard-tests:v1.0.0
+    docker build --platform linux/amd64 --target tests -t linkguard-tests:v1.0.0-rc5 .
+    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=64m linkguard-tests:v1.0.0-rc5
 
-Building accesses the pinned official base, the Debian security package pinned by version and SHA-256, and PyPI artifacts. The final runtime omits pytest, pip and ensurepip. The lock files target CPython 3.13 on Debian 13 Linux/amd64.
+Building uses the official base pinned by digest and hash-locked PyPI artifacts. The build checks Debian package versions inside the base. The final runtime omits pytest, pip and ensurepip. The lock files target CPython 3.13 on Debian 13 Linux/amd64.
 
 A result is a review aid. Confirm sensitive requests through a channel you already trust.
 
 ## Release candidate boundaries
 
-Offline mode is the application default, even when LINKGUARD_OFFLINE is unset. The packaged local and shared profiles enforce it. The interface disables network operations and the API keeps those operations inactive even when requested directly. The source contains opt-in inspection and reputation code for a future deployment with independently verified selective egress. The Docker Desktop lab did not validate such an online profile.
+Offline mode is the application default, even when LINKGUARD_OFFLINE is unset. Online investigation uses the [private RC5 gateway](docs/gateway.pt-BR.md) with HTTPS, authentication, consent per operation and network filters. The legacy overlay remains blocked. The Python suite uses fixtures; run browser regressions with `node --test tests/browser/*.cjs`. A separate acceptance run checks live integrations. Provider submissions stay disabled pending verification of authorization and privacy.
 
 Passive review distinguishes a declared HTTPS scheme from TLS verified during an authorized HEAD inspection. The sanitized copy includes verdict, coverage and aggregate findings without URLs, hostnames or credentials. Python hash-lock changes require a separate reviewed regeneration. Dependabot only proposes Docker updates.
-
-
-## Product intent clarification — 2026-12-15
-The owner confirms that safe online shortened-link destination resolution and reputation queries are essential product requirements. Offline heuristics are complementary or degraded mode only. The current RC4 offline default is a temporary security restriction, not the intended final product behavior. Online functionality remains incomplete until separately security-validated; this documentation change does not enable network access. See the [project record](docs/governance/PROJECT-RECORD.md).

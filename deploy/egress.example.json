@@ -1,0 +1,9 @@
+{
+  "backend_bridge": "lg5-back0",
+  "edge_bridge": "lg5-edge0",
+  "uplink": "REVIEW_UPLINK",
+  "backend_ipv4": "172.28.250.2",
+  "edge_ipv4": "172.28.251.2",
+  "resolver_ipv4": "REVIEW_RESOLVER",
+  "protected_ipv4": []
+}

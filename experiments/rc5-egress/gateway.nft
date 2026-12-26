@@ -1,0 +1,36 @@
+# Disposable namespace policy. The only destinations are routed test fixtures.
+table inet rc5_lab {
+  counter blocked_out {}
+  counter pmtu4 {}
+  counter pmtu6 {}
+  counter host {}
+  counter lan {}
+  counter tailnet {}
+  counter admin {}
+  counter metadata {}
+  counter protected_v6 {}
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iifname "gw0" ip saddr 198.51.100.2 tcp sport 8080 ct state established accept
+    iifname "gw0" ip6 saddr 2001:db8:20::2 tcp sport 8080 ct state established accept
+    iifname "gw0" ip saddr 192.0.2.1 icmp type destination-unreachable icmp code frag-needed ct state related counter name pmtu4 accept
+    iifname "gw0" ip6 saddr 2001:db8:10::1 icmpv6 type packet-too-big ct state related counter name pmtu6 accept
+    iifname "gw0" ip6 hoplimit 255 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
+  }
+  chain output {
+    type filter hook output priority filter; policy drop;
+    oifname "gw0" ip daddr 198.51.100.2 tcp dport 8080 ct state { new, established } accept
+    oifname "gw0" ip6 daddr 2001:db8:20::2 tcp dport 8080 ct state { new, established } accept
+    oifname "gw0" ip6 hoplimit 255 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
+    ip daddr 198.51.100.3 tcp dport 8080 counter name host drop
+    ip daddr 198.51.100.4 tcp dport 8080 counter name lan drop
+    ip daddr 198.51.100.5 tcp dport 8080 counter name tailnet drop
+    ip daddr 198.51.100.2 tcp dport 8081 counter name admin drop
+    ip daddr 198.51.100.6 tcp dport 8080 counter name metadata drop
+    ip6 daddr 2001:db8:20::3 tcp dport 8080 counter name protected_v6 drop
+    counter name blocked_out drop
+  }
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+  }
+}

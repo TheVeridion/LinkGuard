@@ -2,7 +2,6 @@ import asyncio
 import base64
 import ipaddress
 import json
-import shutil
 import ssl
 import subprocess
 import threading
@@ -92,7 +91,7 @@ def test_active_connects_to_approved_numeric_ip_with_original_authority(monkeypa
 
     monkeypatch.setattr(network, "resolve_addresses", approved)
     monkeypatch.setattr(network.httpx, "AsyncClient", client)
-    final, hops = run(network.resolve_redirects("https://site.example.org/a?token=SINTETICO"))
+    final, hops = run(network.resolve_redirects("https://site.example.org/a?option=SINTETICO"))
     assert final == "https://site.example.org/a"
     assert len(hops) == len(requests) == 1
     request = requests[0]
@@ -218,7 +217,7 @@ def test_lookups_minimize_input_and_never_submit_on_failure(monkeypatch):
     coverage = response.json()["coverage"]
     assert coverage["virustotal"]["lookup"]["status"] == "unavailable"
     assert coverage["urlscan"]["lookup"]["status"] == "unavailable"
-    assert coverage["urlscan"]["submission"]["status"] == "skipped"
+    assert coverage["urlscan"]["submission"]["status"] == "blocked"
     assert [method for method, _, _ in sent] == ["GET", "GET"]
     assert base64.urlsafe_b64decode(sent[0][1].split("/")[-1] + "==") == b"https://site.example.org/"
     assert sent[1][2]["params"]["q"] == 'task.url.keyword:"https://site.example.org/"'
@@ -300,15 +299,12 @@ def test_ipv4_mapped_public_address_is_dialed_as_ipv4():
     assert addresses == [ipaddress.IPv4Address("8.8.4.4")]
 
 
-def test_pinned_tls_verifies_the_hostname_and_sends_sni(monkeypatch, tmp_path):
+def test_pinned_tls_verifies_the_hostname_and_sends_sni(monkeypatch, tmp_path, openssl_path):
     from app import network
 
-    openssl = shutil.which("openssl")
-    if not openssl:
-        pytest.skip("OpenSSL é necessário para gerar o certificado efêmero de teste.")
     cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
     subprocess.run([
-        openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+        openssl_path, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
         "-subj", "/CN=site.example.org", "-addext", "subjectAltName=DNS:site.example.org",
         "-keyout", str(key), "-out", str(cert),
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
@@ -378,7 +374,7 @@ def test_cancelled_dns_keeps_its_slot_until_the_resolver_exits(monkeypatch):
             with pytest.raises(asyncio.CancelledError):
                 await lookup
             with pytest.raises(network.NetworkUnavailable):
-                await network.resolve_addresses("site.example.org", 443)
+                await network.resolve_addresses("another.example.org", 443)
         finally:
             release.set()
         for _ in range(100):
@@ -393,7 +389,7 @@ def test_cancelled_dns_keeps_its_slot_until_the_resolver_exits(monkeypatch):
 def test_saturation_rejects_the_next_request_without_reading_its_body(monkeypatch):
     entered, release = asyncio.Event(), asyncio.Event()
 
-    async def inspect(url):
+    async def inspect(url, **_):
         entered.set()
         await release.wait()
         return url, []
@@ -424,7 +420,7 @@ def test_client_disconnect_cancels_analysis(monkeypatch):
     started, stopped = asyncio.Event(), asyncio.Event()
     monkeypatch.setattr(main, "ANALYSIS_SLOTS", asyncio.Semaphore(1))
 
-    async def inspect(_):
+    async def inspect(_, **kwargs):
         started.set()
         try:
             await asyncio.Event().wait()
@@ -489,7 +485,7 @@ def test_external_response_has_an_effective_byte_limit_and_is_closed(monkeypatch
     response = run(api({"url": "https://site.example.org/", "lookup_virustotal": True, "submit_virustotal": True}))
     result = response.json()["coverage"]["virustotal"]
     assert result["lookup"]["status"] == "unavailable"
-    assert result["submission"]["status"] == "skipped"
+    assert result["submission"]["status"] == "blocked"
     assert stream.closed and stream.yielded == yielded
 
 
@@ -534,7 +530,7 @@ def test_urlscan_result_contributes_to_the_verdict(monkeypatch):
 
 
 @pytest.mark.parametrize("lookup", [False, True])
-def test_urlscan_submission_requires_opt_in_and_uses_only_the_private_origin(monkeypatch, lookup):
+def test_urlscan_submission_stays_disabled_with_or_without_history_lookup(monkeypatch, lookup):
     from app import providers
 
     monkeypatch.setenv("URLSCAN_API_KEY", "placeholder")
@@ -546,9 +542,7 @@ def test_urlscan_submission_requires_opt_in_and_uses_only_the_private_origin(mon
     @asynccontextmanager
     async def external(method, url, **kwargs):
         requests.append((method, kwargs))
-        body = {"results": [], "total": 0} if method == "GET" else {
-            "uuid": "12345678-1234-4234-8234-123456789abc", "visibility": "private",
-        }
+        body = {"results": [], "total": 0}
         response = httpx.Response(
             200, headers={"content-type": "application/json"}, stream=Chunks(json.dumps(body).encode()),
             request=httpx.Request(method, url),
@@ -564,9 +558,9 @@ def test_urlscan_submission_requires_opt_in_and_uses_only_the_private_origin(mon
         "url": "https://site.example.org/other?a=SINTETICO", "submit_urlscan": True, "lookup_urlscan": lookup,
     }))
     body = response.json()
-    assert [method for method, _ in requests] == (["GET", "POST"] if lookup else ["POST"])
-    assert requests[-1][1]["json"] == {"url": "https://site.example.org/", "visibility": "private"}
-    assert body["coverage"]["urlscan"]["submission"]["status"] == "submitted"
+    assert [method for method, _ in requests] == (["GET"] if lookup else [])
+    assert body["coverage"]["urlscan"]["submission"]["status"] == "blocked"
+    assert body["coverage"]["urlscan"]["submission"]["result_obtained"] is False
     assert body["verdict"]["level"] == "INCONCLUSIVO"
 
 
@@ -584,7 +578,10 @@ def test_health_interface_and_original_heuristics_remain_available(monkeypatch):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as client:
             assert (await client.get("/health")).json() == {"status": "ok"}
             html = (await client.get("/")).text
-            assert "LinkGuard" in html and html.count('type="checkbox"') == 5
+            assert "LinkGuard" in html
+            for control in ("active", "vt-lookup", "us-lookup"):
+                assert f'<input id="{control}" type="checkbox">' in html
+            assert '<input id="vt" ' not in html and '<input id="us" ' not in html
             assert " checked" not in html
         body = (await api({"url": "https://nubank-alert.example.org/login"})).json()
         assert body["verdict"]["level"] == "CAUTELA"
@@ -596,7 +593,7 @@ def test_health_interface_and_original_heuristics_remain_available(monkeypatch):
 
 
 def test_passive_signals_survive_a_successful_active_inspection(monkeypatch):
-    async def clean_destination(url):
+    async def clean_destination(url, **_):
         return "https://site.example.org/", []
 
     monkeypatch.setattr(main, "resolve_redirects", clean_destination)
@@ -617,23 +614,24 @@ def test_global_timeout_preserves_completed_provider_coverage(monkeypatch):
     async def missing(*args):
         return {"status": "not_found"}
 
-    async def slow_submission(*args):
+    async def slow_lookup(*args):
         await asyncio.Event().wait()
 
     monkeypatch.setenv("VT_API_KEY", "placeholder")
+    monkeypatch.setenv("URLSCAN_API_KEY", "placeholder")
     monkeypatch.setattr(main, "ANALYSIS_TIMEOUT", 0.03)
     monkeypatch.setattr(providers, "resolve_public", approved)
     monkeypatch.setattr(providers, "lookup_virustotal", missing)
-    monkeypatch.setattr(providers, "submit_virustotal", slow_submission)
+    monkeypatch.setattr(providers, "lookup_urlscan", slow_lookup)
     response = run(api({
-        "url": "https://site.example.org/", "lookup_virustotal": True, "submit_virustotal": True,
+        "url": "https://site.example.org/", "lookup_virustotal": True, "lookup_urlscan": True,
     }))
     assert response.status_code == 504
     coverage = response.json()["coverage"]
     assert coverage["passive"]["status"] == "completed"
     assert coverage["virustotal"]["lookup"]["status"] == "not_found"
-    assert coverage["virustotal"]["submission"]["status"] == "unavailable"
-    assert coverage["urlscan"]["lookup"]["status"] == "not_requested"
+    assert coverage["virustotal"]["submission"]["status"] == "not_requested"
+    assert coverage["urlscan"]["lookup"]["reason"] == "deadline"
 
 
 def test_clean_origin_reputation_does_not_erase_weak_url_signals(monkeypatch):
@@ -655,8 +653,8 @@ def test_clean_origin_reputation_does_not_erase_weak_url_signals(monkeypatch):
     assert any(signal["source"] == "passive" for signal in body["signals"])
 
 
-@pytest.mark.parametrize(("code", "expected"), [("NotFoundError", "submitted"), ("OtherError", "skipped")])
-def test_virustotal_submits_only_after_validated_absence(monkeypatch, code, expected):
+@pytest.mark.parametrize(("code", "expected"), [("NotFoundError", "not_found"), ("OtherError", "unavailable")])
+def test_virustotal_absence_never_triggers_submission(monkeypatch, code, expected):
     from app import providers
 
     requests = []
@@ -668,9 +666,7 @@ def test_virustotal_submits_only_after_validated_absence(monkeypatch, code, expe
     @asynccontextmanager
     async def external(method, url, **kwargs):
         requests.append((method, kwargs))
-        status, payload = (404, {"error": {"code": code}}) if method == "GET" else (
-            200, {"data": {"type": "analysis", "id": "synthetic-analysis"}},
-        )
+        status, payload = 404, {"error": {"code": code}}
         response = httpx.Response(
             status, headers={"content-type": "application/json"}, stream=Chunks(json.dumps(payload).encode()),
             request=httpx.Request(method, url),
@@ -685,9 +681,7 @@ def test_virustotal_submits_only_after_validated_absence(monkeypatch, code, expe
     response = run(api({
         "url": "https://site.example.org/private?query=SINTETICO", "lookup_virustotal": True, "submit_virustotal": True,
     }))
-    assert response.json()["coverage"]["virustotal"]["submission"]["status"] == expected
-    if expected == "submitted":
-        assert [method for method, _ in requests] == ["GET", "POST"]
-        assert requests[-1][1]["data"] == {"url": "https://site.example.org/"}
-    else:
-        assert [method for method, _ in requests] == ["GET"]
+    coverage = response.json()["coverage"]["virustotal"]
+    assert coverage["lookup"]["status"] == expected
+    assert coverage["submission"]["status"] == "blocked"
+    assert [method for method, _ in requests] == ["GET"]

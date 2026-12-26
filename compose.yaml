@@ -1,5 +1,5 @@
 x-hardening: &hardening
-  image: linkguard-candidate:v1.0.0-rc4
+  image: linkguard-candidate:v1.0.0-rc5
   platform: linux/amd64
   pull_policy: never
   user: "10001:10001"

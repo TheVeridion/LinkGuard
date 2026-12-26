@@ -170,6 +170,8 @@ def test_shared_rejects_external_operations_for_analysis_token_and_respects_opt_
             result["lookup"] = {"status": "no_data"}
 
     monkeypatch.setattr(main, "analyze_provider", provider)
+    monkeypatch.setenv("VT_API_KEY", "synthetic")
+    monkeypatch.setenv("URLSCAN_API_KEY", "synthetic")
 
     async def verify():
         payload = {**PASSIVE, "lookup_virustotal": True}
@@ -217,6 +219,8 @@ def test_rate_and_provider_quota_return_retry_after_without_work(monkeypatch):
         now[0] += 301
         assert (await call(app, payload=both)).status_code == 200
 
+    monkeypatch.setenv("VT_API_KEY", "synthetic")
+    monkeypatch.setenv("URLSCAN_API_KEY", "synthetic")
     run(verify())
 
 
@@ -284,7 +288,7 @@ def test_sensitive_paths_and_location_values_are_removed_from_results(monkeypatc
 
     marker = "SINTETICO-SEGREDO-DE-CAMINHO"
 
-    async def head(_):
+    async def head(_, **kwargs):
         final = f"https://final.example.org/{marker}"
         return final, [Hop(f"https://site.example.org/{marker}", 302, final), Hop(final, 200, None)]
 
@@ -405,7 +409,7 @@ def test_provider_json_rejects_ambiguous_or_non_json_responses(monkeypatch, erro
     result = run(call(local_app(), payload={**PASSIVE, "lookup_urlscan": True, "submit_urlscan": True}))
     coverage = result.json()["coverage"]["urlscan"]
     assert coverage["lookup"]["status"] == "unavailable", error
-    assert coverage["submission"]["status"] == "skipped"
+    assert coverage["submission"]["status"] == "blocked"
     assert sent == ["GET"]
 
 
@@ -429,7 +433,7 @@ def test_invalid_provider_key_stops_before_dns_and_is_never_echoed(monkeypatch):
 def test_active_policy_exception_details_do_not_reach_coverage(monkeypatch, caplog):
     from app.network import PolicyError
 
-    async def fail(*_):
+    async def fail(*_, **kwargs):
         raise PolicyError("SINTETICO-CAMINHO-INTERNO")
 
     monkeypatch.setattr(main, "resolve_redirects", fail)

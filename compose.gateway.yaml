@@ -1,0 +1,87 @@
+# Standalone closed candidate. All transport is over provisioned Linux Unix sockets.
+x-runtime: &runtime
+  image: "${LINKGUARD_GATEWAY_IMAGE:?Use the locally verified gateway candidate}"
+  pull_policy: never
+  network_mode: none
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  cpus: 0.5
+  mem_limit: 256m
+  pids_limit: 64
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "2"
+  healthcheck:
+    disable: true
+
+services:
+  backend:
+    <<: *runtime
+    command: [python, -m, app.gateway_runtime, backend]
+    user: "21004:21004"
+    healthcheck:
+      disable: false
+      test: [CMD, python, -m, app.healthcheck]
+      interval: 1s
+      timeout: 2s
+      retries: 8
+    environment:
+      LINKGUARD_MODE: local
+      LINKGUARD_PORT: "18787"
+      LINKGUARD_OFFLINE: "false"
+    volumes:
+      - backend-socket:/run/linkguard
+      - navigation:/run/linkguard-gateway/navigation:ro
+      - history:/run/linkguard-gateway/history:ro
+      - gateway-policy:/run/linkguard-gateway-policy:ro
+  navigation:
+    <<: *runtime
+    command: [python, -m, app.gateway_runtime, navigation]
+    user: "21001:21004"
+    environment:
+      LINKGUARD_CONNECTION_IP_FAMILIES: ipv4
+    volumes:
+      - navigation:/run/linkguard-gateway/navigation
+      - navigation-keys:/run/linkguard-keys:ro
+      - gateway-policy:/run/linkguard-gateway-policy:ro
+  history:
+    <<: *runtime
+    command: [python, -m, app.gateway_runtime, history]
+    user: "21002:21004"
+    environment:
+      LINKGUARD_CONNECTION_IP_FAMILIES: ipv4
+    volumes:
+      - history:/run/linkguard-gateway/history
+      - history-keys:/run/linkguard-keys:ro
+      - gateway-policy:/run/linkguard-gateway-policy:ro
+  authority:
+    <<: *runtime
+    command: [python, -m, app.gateway_runtime, authority]
+    user: "21003:21004"
+    depends_on:
+      backend:
+        condition: service_healthy
+    env_file:
+      - ${LINKGUARD_AUTHORITY_ENV:?Use a dedicated authority configuration}
+    volumes:
+      - authority-socket:/run/linkguard-consent
+      - backend-socket:/run/linkguard:ro
+      - navigation:/run/linkguard-gateway/navigation:ro
+      - history:/run/linkguard-gateway/history:ro
+      - authority-keys:/run/linkguard-keys:ro
+      - authority-tls:/run/linkguard-tls:ro
+      - gateway-policy:/run/linkguard-gateway-policy:ro
+volumes:
+  backend-socket: {}
+  navigation: {}
+  history: {}
+  authority-socket: {}
+  navigation-keys: {}
+  history-keys: {}
+  authority-keys: {}
+  authority-tls: {}
+  gateway-policy: {}

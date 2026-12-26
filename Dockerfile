@@ -1,4 +1,4 @@
-FROM docker.io/library/python:3.13.18-slim-trixie@sha256:493c6c74ffc9a9c235ac232846b1fef2820e08dcdf3ac3218b31a9ca074ff66d AS runtime
+FROM docker.io/library/python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 LABEL org.opencontainers.image.title="LinkGuard" \
       org.opencontainers.image.version="1.0.0-rc5" \
